@@ -11,6 +11,15 @@
 
     .card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 16px; }
 
+    /* Tabs */
+    .tabs { display: flex; gap: 0; margin-bottom: 20px; border-radius: 8px; overflow: hidden;
+            border: 1px solid #e5e7eb; width: fit-content; }
+    .tab-btn { padding: 9px 22px; border: none; background: #fff; font-size: 14px; font-weight: 500;
+               cursor: pointer; color: #6b7280; border-right: 1px solid #e5e7eb; }
+    .tab-btn:last-child { border-right: none; }
+    .tab-btn.active { background: #2563eb; color: #fff; }
+    .tab-btn:not(.active):hover { background: #f9fafb; }
+
     /* Connection bar */
     .conn-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .conn-bar input { flex: 1; min-width: 200px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
@@ -37,9 +46,9 @@
     .field span.empty { color: #9ca3af; font-style: italic; }
 
     /* Photo */
-    #photoWrap { display: flex; align-items: flex-start; gap: 16px; }
-    #photoImg  { width: 100px; height: 130px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; display: none; background: #f3f4f6; }
-    #btnPhoto  { padding: 6px 14px; border: 1px solid #2563eb; color: #2563eb; background: #fff; border-radius: 6px; font-size: 13px; cursor: pointer; display: none; }
+    #photoWrap  { display: flex; align-items: flex-start; gap: 16px; }
+    #photoImg   { width: 100px; height: 130px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; display: none; background: #f3f4f6; }
+    #btnPhoto   { padding: 6px 14px; border: 1px solid #2563eb; color: #2563eb; background: #fff; border-radius: 6px; font-size: 13px; cursor: pointer; display: none; }
     #btnPhoto:hover { background: #eff6ff; }
 
     /* Log */
@@ -53,58 +62,165 @@
     h2 { font-size: 14px; font-weight: 600; color: #374151; margin-bottom: 12px; }
     .removed-banner { display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
                       padding: 10px 14px; border-radius: 6px; font-size: 14px; margin-top: 12px; }
+
+    /* QR scan tab */
+    .qr-scanner-wrap { position: relative; width: 100%; max-width: 420px; margin: 0 auto 16px; }
+    #qrVideo { width: 100%; border-radius: 8px; background: #000; display: block; }
+    #qrCanvas { display: none; }
+    .qr-overlay { position: absolute; inset: 0; border-radius: 8px; pointer-events: none;
+                  border: 2px solid transparent; transition: border-color 0.2s; }
+    .qr-overlay.scanning { border-color: #2563eb; }
+    .qr-overlay.found    { border-color: #22c55e; }
+    .scan-line { position: absolute; left: 10%; right: 10%; height: 2px; background: #2563eb;
+                 opacity: 0; top: 50%; transform: translateY(-50%); }
+    .qr-overlay.scanning .scan-line { opacity: 0.7; animation: scanline 2s ease-in-out infinite; }
+    @keyframes scanline { 0%,100%{top:15%} 50%{top:85%} }
+
+    .qr-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .qr-btns button { padding: 8px 18px; border: none; border-radius: 6px; font-size: 14px;
+                      cursor: pointer; font-weight: 500; }
+    #btnStartScan { background: #2563eb; color: #fff; }
+    #btnStartScan:hover:not(:disabled) { background: #1d4ed8; }
+    #btnStopScan  { background: #6b7280; color: #fff; }
+    #btnStopScan:hover:not(:disabled)  { background: #4b5563; }
+    #btnScanAgain { background: #059669; color: #fff; }
+    #btnScanAgain:hover { background: #047857; }
+    .qr-btns button:disabled { opacity: 0.4; cursor: default; }
+
+    #qrPhotoWrap  { display: flex; align-items: flex-start; gap: 16px; }
+    #qrPhotoImg   { width: 100px; height: 130px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; display: none; background: #f3f4f6; }
+    #qrRemovedBanner { display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
+                       padding: 10px 14px; border-radius: 6px; font-size: 14px; margin-top: 12px; }
+
+    .hint { font-size: 13px; color: #6b7280; margin-bottom: 12px; }
   </style>
 </head>
 <body>
 
 <h1>🪪 Thai ID Card Reader — Demo</h1>
 
-<!-- Connection -->
-<div class="card">
-  <h2>Connection</h2>
-  <div class="conn-bar" style="margin-bottom:12px">
-    <input id="signalURL" value="wss://signal-production-b59d.up.railway.app/ws" placeholder="wss://...">
-    <input id="roomID" value="demo-room-1" placeholder="room ID" style="max-width:160px">
-    <button id="btnConnect" onclick="connect()">Connect</button>
-    <button id="btnDisconnect" onclick="disconnect()" disabled>Disconnect</button>
-  </div>
-  <div class="status">
-    <div class="dot" id="dot"></div>
-    <span id="statusText">Disconnected</span>
-  </div>
+<!-- Tab navigation -->
+<div class="tabs">
+  <button class="tab-btn active" id="tabBtnWebrtc" onclick="switchTab('webrtc')">WebRTC</button>
+  <button class="tab-btn"        id="tabBtnQr"     onclick="switchTab('qr')">QR Scan</button>
 </div>
 
-<!-- Card Data -->
-<div class="card">
-  <h2>Card Data</h2>
-  <div id="photoWrap">
-    <img id="photoImg" alt="Photo">
-    <div style="flex:1">
-      <div class="field-grid" id="fields">
-        <div class="field"><label>National ID</label><span id="f-cid" class="empty">—</span></div>
-        <div class="field"><label>Name (TH)</label><span id="f-nameTH" class="empty">—</span></div>
-        <div class="field"><label>Name (EN)</label><span id="f-nameEN" class="empty">—</span></div>
-        <div class="field"><label>Date of Birth</label><span id="f-dob" class="empty">—</span></div>
-        <div class="field"><label>Gender</label><span id="f-gender" class="empty">—</span></div>
-        <div class="field"><label>Issue Date</label><span id="f-issueDate" class="empty">—</span></div>
-        <div class="field"><label>Expire Date</label><span id="f-expireDate" class="empty">—</span></div>
-        <div class="field"><label>Card Issuer</label><span id="f-cardIssuer" class="empty">—</span></div>
-        <div class="field" style="grid-column: 1/-1"><label>Address</label><span id="f-address" class="empty">—</span></div>
-      </div>
-      <button id="btnPhoto" onclick="requestPhoto()">Load Photo</button>
+<!-- ═══════════════════════════════ TAB: WebRTC ═══════════════════════════════ -->
+<div id="tab-webrtc">
+
+  <!-- Connection -->
+  <div class="card">
+    <h2>Connection</h2>
+    <div class="conn-bar" style="margin-bottom:12px">
+      <input id="signalURL" value="wss://signal-production-b59d.up.railway.app/ws" placeholder="wss://...">
+      <input id="roomID" value="demo-room-1" placeholder="room ID" style="max-width:160px">
+      <button id="btnConnect" onclick="connect()">Connect</button>
+      <button id="btnDisconnect" onclick="disconnect()" disabled>Disconnect</button>
+    </div>
+    <div class="status">
+      <div class="dot" id="dot"></div>
+      <span id="statusText">Disconnected</span>
     </div>
   </div>
-  <div class="removed-banner" id="removedBanner">⚠️ Card removed</div>
-</div>
 
-<!-- Log -->
-<div class="card">
-  <h2>Log</h2>
-  <div id="log"></div>
-</div>
+  <!-- Card Data -->
+  <div class="card">
+    <h2>Card Data</h2>
+    <div id="photoWrap">
+      <img id="photoImg" alt="Photo">
+      <div style="flex:1">
+        <div class="field-grid" id="fields">
+          <div class="field"><label>National ID</label><span id="f-cid" class="empty">—</span></div>
+          <div class="field"><label>Name (TH)</label><span id="f-nameTH" class="empty">—</span></div>
+          <div class="field"><label>Name (EN)</label><span id="f-nameEN" class="empty">—</span></div>
+          <div class="field"><label>Date of Birth</label><span id="f-dob" class="empty">—</span></div>
+          <div class="field"><label>Gender</label><span id="f-gender" class="empty">—</span></div>
+          <div class="field"><label>Issue Date</label><span id="f-issueDate" class="empty">—</span></div>
+          <div class="field"><label>Expire Date</label><span id="f-expireDate" class="empty">—</span></div>
+          <div class="field"><label>Card Issuer</label><span id="f-cardIssuer" class="empty">—</span></div>
+          <div class="field" style="grid-column: 1/-1"><label>Address</label><span id="f-address" class="empty">—</span></div>
+        </div>
+        <button id="btnPhoto" onclick="requestPhoto()">Load Photo</button>
+      </div>
+    </div>
+    <div class="removed-banner" id="removedBanner">⚠️ Card removed</div>
+  </div>
 
+  <!-- Log -->
+  <div class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </div>
+
+</div><!-- /tab-webrtc -->
+
+<!-- ════════════════════════════════ TAB: QR Scan ════════════════════════════════ -->
+<div id="tab-qr" style="display:none">
+
+  <!-- Scanner -->
+  <div class="card">
+    <h2>QR Scanner</h2>
+    <p class="hint">Point the tablet camera at the QR code generated by the desktop card reader agent.</p>
+    <div class="qr-scanner-wrap">
+      <video id="qrVideo" autoplay playsinline muted></video>
+      <canvas id="qrCanvas"></canvas>
+      <div class="qr-overlay" id="qrOverlay">
+        <div class="scan-line"></div>
+      </div>
+    </div>
+    <div class="qr-btns">
+      <button id="btnStartScan" onclick="startQRScan()">Start Camera</button>
+      <button id="btnStopScan"  onclick="stopQRScan()" disabled>Stop Camera</button>
+      <button id="btnScanAgain" onclick="scanAgain()" style="display:none">Scan Again</button>
+    </div>
+    <div class="status">
+      <div class="dot" id="qrDot"></div>
+      <span id="qrStatusText">Idle</span>
+    </div>
+  </div>
+
+  <!-- Card Data -->
+  <div class="card">
+    <h2>Card Data</h2>
+    <div id="qrPhotoWrap">
+      <img id="qrPhotoImg" alt="Photo">
+      <div style="flex:1">
+        <div class="field-grid">
+          <div class="field"><label>National ID</label><span id="qf-cid" class="empty">—</span></div>
+          <div class="field"><label>Name (TH)</label><span id="qf-nameTH" class="empty">—</span></div>
+          <div class="field"><label>Name (EN)</label><span id="qf-nameEN" class="empty">—</span></div>
+          <div class="field"><label>Date of Birth</label><span id="qf-dob" class="empty">—</span></div>
+          <div class="field"><label>Gender</label><span id="qf-gender" class="empty">—</span></div>
+          <div class="field"><label>Issue Date</label><span id="qf-issueDate" class="empty">—</span></div>
+          <div class="field"><label>Expire Date</label><span id="qf-expireDate" class="empty">—</span></div>
+          <div class="field"><label>Card Issuer</label><span id="qf-cardIssuer" class="empty">—</span></div>
+          <div class="field" style="grid-column: 1/-1"><label>Address</label><span id="qf-address" class="empty">—</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="removed-banner" id="qrRemovedBanner"></div>
+  </div>
+
+</div><!-- /tab-qr -->
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <script>
-// ─── State ───────────────────────────────────────────────────────────────────
+// ─── Tab switching ────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.getElementById('tab-webrtc').style.display = name === 'webrtc' ? '' : 'none';
+  document.getElementById('tab-qr').style.display     = name === 'qr'     ? '' : 'none';
+  document.getElementById('tabBtnWebrtc').classList.toggle('active', name === 'webrtc');
+  document.getElementById('tabBtnQr').classList.toggle('active',     name === 'qr');
+  if (name !== 'qr') stopQRScan();
+}
+
+// ─── Shared helpers ───────────────────────────────────────────────────────────
+function formatDate(d) {
+  if (!d || d.length !== 8) return d;
+  return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+}
+
+// ─── WebRTC tab state ─────────────────────────────────────────────────────────
 let ws = null;
 let pc = null;
 let dc = null;
@@ -112,7 +228,6 @@ let myPeerID = '';
 let agentPeerID = '';
 const pendingCandidates = [];
 
-// ─── UI helpers ──────────────────────────────────────────────────────────────
 function setStatus(state, text) {
   const dot = document.getElementById('dot');
   dot.className = 'dot ' + state;
@@ -158,11 +273,6 @@ function clearCard() {
   document.getElementById('removedBanner').style.display = 'block';
 }
 
-function formatDate(d) {
-  if (!d || d.length !== 8) return d;
-  return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
-}
-
 // ─── Signaling ────────────────────────────────────────────────────────────────
 function connect() {
   const url    = document.getElementById('signalURL').value.trim();
@@ -196,7 +306,6 @@ function connect() {
         break;
 
       case 'peer_joined':
-        // Agent notified us — nothing to do on browser side
         break;
 
       case 'offer':
@@ -245,7 +354,6 @@ async function handleOffer(fromPeerID, sdp) {
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
   });
 
-  // DataChannel opened by agent — listen for it
   pc.ondatachannel = (e) => {
     dc = e.channel;
     log(`DataChannel received: label="${dc.label}"`);
@@ -265,7 +373,6 @@ async function handleOffer(fromPeerID, sdp) {
     };
   };
 
-  // Send ICE candidates to agent (full object — sdpMid + sdpMLineIndex required by pion)
   pc.onicecandidate = (e) => {
     if (e.candidate) {
       sendSignaling(agentPeerID, 'candidate', {
@@ -285,7 +392,6 @@ async function handleOffer(fromPeerID, sdp) {
 
   await pc.setRemoteDescription({ type: 'offer', sdp });
 
-  // Flush any candidates that arrived before remote desc was set
   for (const c of pendingCandidates) {
     await pc.addIceCandidate(c);
   }
@@ -300,7 +406,6 @@ async function handleOffer(fromPeerID, sdp) {
 }
 
 async function handleRemoteCandidate(fromPeerID, candidateInit) {
-  // candidateInit is full object: { candidate, sdpMid, sdpMLineIndex }
   if (!pc || !pc.remoteDescription) {
     pendingCandidates.push(candidateInit);
     return;
@@ -319,7 +424,7 @@ function cleanupPC() {
   pendingCandidates.length = 0;
 }
 
-// ─── Card events ──────────────────────────────────────────────────────────────
+// ─── Card events (WebRTC tab) ─────────────────────────────────────────────────
 function handleCardEvent(msg) {
   log(`Card event: ${msg.event}`);
   if (msg.event === 'card_inserted') {
@@ -339,6 +444,156 @@ function requestPhoto() {
   if (!dc || dc.readyState !== 'open') { log('DataChannel not open', 'log-err'); return; }
   dc.send(JSON.stringify({ event: 'request_photo' }));
   log('→ request_photo sent', 'log-tx');
+}
+
+// ─── QR Scan tab ──────────────────────────────────────────────────────────────
+let qrStream = null;
+let qrAnimFrame = null;
+let qrFound = false;
+
+function setQRStatus(state, text) {
+  const dot = document.getElementById('qrDot');
+  dot.className = 'dot ' + state;
+  document.getElementById('qrStatusText').textContent = text;
+}
+
+function startQRScan() {
+  if (qrStream) return;
+  qrFound = false;
+  clearQRCard();
+
+  const constraints = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } };
+
+  navigator.mediaDevices.getUserMedia(constraints)
+    .then(stream => {
+      qrStream = stream;
+      const video = document.getElementById('qrVideo');
+      video.srcObject = stream;
+      video.play();
+      video.onloadedmetadata = () => {
+        document.getElementById('qrCanvas').width  = video.videoWidth;
+        document.getElementById('qrCanvas').height = video.videoHeight;
+        document.getElementById('qrOverlay').className = 'qr-overlay scanning';
+        setQRStatus('connecting', 'Scanning… point camera at QR code');
+        document.getElementById('btnStartScan').disabled = true;
+        document.getElementById('btnStopScan').disabled  = false;
+        qrScanLoop();
+      };
+    })
+    .catch(err => {
+      setQRStatus('error', `Camera error: ${err.message}`);
+    });
+}
+
+function stopQRScan() {
+  if (qrAnimFrame) { cancelAnimationFrame(qrAnimFrame); qrAnimFrame = null; }
+  if (qrStream) {
+    qrStream.getTracks().forEach(t => t.stop());
+    qrStream = null;
+  }
+  const video = document.getElementById('qrVideo');
+  video.srcObject = null;
+  document.getElementById('qrOverlay').className = 'qr-overlay';
+  document.getElementById('btnStartScan').disabled = false;
+  document.getElementById('btnStopScan').disabled  = true;
+  document.getElementById('btnScanAgain').style.display = 'none';
+  if (!qrFound) setQRStatus('', 'Idle');
+}
+
+function scanAgain() {
+  qrFound = false;
+  clearQRCard();
+  document.getElementById('btnScanAgain').style.display = 'none';
+  startQRScan();
+}
+
+function qrScanLoop() {
+  if (!qrStream || qrFound) return;
+
+  const video  = document.getElementById('qrVideo');
+  const canvas = document.getElementById('qrCanvas');
+  const ctx    = canvas.getContext('2d');
+
+  if (video.readyState === video.HAVE_ENOUGH_DATA) {
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+
+    if (code) {
+      onQRCodeFound(code.data);
+      return;
+    }
+  }
+
+  qrAnimFrame = requestAnimationFrame(qrScanLoop);
+}
+
+function onQRCodeFound(raw) {
+  qrFound = true;
+  document.getElementById('qrOverlay').className = 'qr-overlay found';
+
+  let data = null;
+  try {
+    const parsed = JSON.parse(raw);
+    // Support both envelope {event, data} and flat card data
+    data = (parsed.event === 'card_data' || parsed.event === 'card_inserted') ? parsed.data : parsed;
+  } catch {
+    setQRStatus('error', 'QR content is not valid JSON');
+    scanFailure();
+    return;
+  }
+
+  if (!data || !data.cid) {
+    setQRStatus('error', 'QR does not contain card data (missing cid)');
+    scanFailure();
+    return;
+  }
+
+  stopQRScan();
+  fillQRCard(data);
+  setQRStatus('ready', 'Card data received ✓');
+  document.getElementById('btnScanAgain').style.display = 'inline-block';
+  document.getElementById('btnStartScan').disabled = false;
+  document.getElementById('btnStopScan').disabled  = true;
+}
+
+function scanFailure() {
+  document.getElementById('qrOverlay').className = 'qr-overlay';
+  stopQRScan();
+  document.getElementById('btnScanAgain').style.display = 'inline-block';
+  document.getElementById('btnStartScan').disabled = false;
+}
+
+function fillQRCard(data) {
+  const fields = {
+    cid: data.cid, nameTH: data.nameTH, nameEN: data.nameEN,
+    dob: formatDate(data.dob), gender: data.gender === '1' ? 'Male' : 'Female',
+    issueDate: formatDate(data.issueDate), expireDate: formatDate(data.expireDate),
+    cardIssuer: data.cardIssuer, address: data.address,
+  };
+  for (const [key, val] of Object.entries(fields)) {
+    const el = document.getElementById('qf-' + key);
+    if (el) {
+      el.textContent = val || '—';
+      el.classList.toggle('empty', !val);
+    }
+  }
+
+  if (data.photoBase64) {
+    const img = document.getElementById('qrPhotoImg');
+    img.src = 'data:image/jpeg;base64,' + data.photoBase64;
+    img.style.display = 'block';
+  }
+}
+
+function clearQRCard() {
+  document.querySelectorAll('[id^="qf-"]').forEach(el => {
+    el.textContent = '—';
+    el.classList.add('empty');
+  });
+  const img = document.getElementById('qrPhotoImg');
+  img.style.display = 'none';
+  img.src = '';
 }
 </script>
 </body>
