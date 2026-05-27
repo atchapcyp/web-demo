@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thai ID Card Reader — Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f0f2f5; min-height: 100vh; padding: 24px; }
+    h1 { font-size: 20px; font-weight: 600; margin-bottom: 20px; color: #1a1a1a; }
+
+    .card { background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 16px; }
+
+    /* Connection bar */
+    .conn-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .conn-bar input { flex: 1; min-width: 200px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
+    .conn-bar button { padding: 8px 16px; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; font-weight: 500; }
+    #btnConnect    { background: #2563eb; color: #fff; }
+    #btnConnect:hover { background: #1d4ed8; }
+    #btnDisconnect { background: #dc2626; color: #fff; }
+    #btnDisconnect:hover { background: #b91c1c; }
+    #btnDisconnect:disabled, #btnConnect:disabled { opacity: 0.4; cursor: default; }
+
+    /* Status badge */
+    .status { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #9ca3af; flex-shrink: 0; }
+    .dot.connecting { background: #f59e0b; animation: pulse 1s infinite; }
+    .dot.ready      { background: #22c55e; }
+    .dot.error      { background: #ef4444; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    /* Card data display */
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 3px; }
+    .field label { font-size: 11px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; }
+    .field span  { font-size: 15px; color: #111; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 7px 10px; min-height: 36px; }
+    .field span.empty { color: #9ca3af; font-style: italic; }
+
+    /* Photo */
+    #photoWrap { display: flex; align-items: flex-start; gap: 16px; }
+    #photoImg  { width: 100px; height: 130px; object-fit: cover; border-radius: 6px; border: 1px solid #e5e7eb; display: none; background: #f3f4f6; }
+    #btnPhoto  { padding: 6px 14px; border: 1px solid #2563eb; color: #2563eb; background: #fff; border-radius: 6px; font-size: 13px; cursor: pointer; display: none; }
+    #btnPhoto:hover { background: #eff6ff; }
+
+    /* Log */
+    #log { font-family: monospace; font-size: 12px; height: 180px; overflow-y: auto;
+           background: #0f172a; color: #94a3b8; padding: 12px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
+    .log-rx  { color: #34d399; }
+    .log-tx  { color: #60a5fa; }
+    .log-err { color: #f87171; }
+    .log-sys { color: #94a3b8; }
+
+    h2 { font-size: 14px; font-weight: 600; color: #374151; margin-bottom: 12px; }
+    .removed-banner { display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
+                      padding: 10px 14px; border-radius: 6px; font-size: 14px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+
+<h1>🪪 Thai ID Card Reader — Demo</h1>
+
+<!-- Connection -->
+<div class="card">
+  <h2>Connection</h2>
+  <div class="conn-bar" style="margin-bottom:12px">
+    <input id="signalURL" value="wss://signal-production-b59d.up.railway.app/ws" placeholder="wss://...">
+    <input id="roomID" value="demo-room-1" placeholder="room ID" style="max-width:160px">
+    <button id="btnConnect" onclick="connect()">Connect</button>
+    <button id="btnDisconnect" onclick="disconnect()" disabled>Disconnect</button>
+  </div>
+  <div class="status">
+    <div class="dot" id="dot"></div>
+    <span id="statusText">Disconnected</span>
+  </div>
+</div>
+
+<!-- Card Data -->
+<div class="card">
+  <h2>Card Data</h2>
+  <div id="photoWrap">
+    <img id="photoImg" alt="Photo">
+    <div style="flex:1">
+      <div class="field-grid" id="fields">
+        <div class="field"><label>National ID</label><span id="f-cid" class="empty">—</span></div>
+        <div class="field"><label>Name (TH)</label><span id="f-nameTH" class="empty">—</span></div>
+        <div class="field"><label>Name (EN)</label><span id="f-nameEN" class="empty">—</span></div>
+        <div class="field"><label>Date of Birth</label><span id="f-dob" class="empty">—</span></div>
+        <div class="field"><label>Gender</label><span id="f-gender" class="empty">—</span></div>
+        <div class="field"><label>Issue Date</label><span id="f-issueDate" class="empty">—</span></div>
+        <div class="field"><label>Expire Date</label><span id="f-expireDate" class="empty">—</span></div>
+        <div class="field"><label>Card Issuer</label><span id="f-cardIssuer" class="empty">—</span></div>
+        <div class="field" style="grid-column: 1/-1"><label>Address</label><span id="f-address" class="empty">—</span></div>
+      </div>
+      <button id="btnPhoto" onclick="requestPhoto()">Load Photo</button>
+    </div>
+  </div>
+  <div class="removed-banner" id="removedBanner">⚠️ Card removed</div>
+</div>
+
+<!-- Log -->
+<div class="card">
+  <h2>Log</h2>
+  <div id="log"></div>
+</div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let ws = null;
+let pc = null;
+let dc = null;
+let myPeerID = '';
+let agentPeerID = '';
+const pendingCandidates = [];
+
+// ─── UI helpers ──────────────────────────────────────────────────────────────
+function setStatus(state, text) {
+  const dot = document.getElementById('dot');
+  dot.className = 'dot ' + state;
+  document.getElementById('statusText').textContent = text;
+}
+
+function log(text, cls = 'log-sys') {
+  const el = document.getElementById('log');
+  const line = document.createElement('div');
+  line.className = cls;
+  line.textContent = `[${new Date().toISOString().slice(11,23)}] ${text}`;
+  el.appendChild(line);
+  el.scrollTop = el.scrollHeight;
+}
+
+function fillCard(data) {
+  const fields = {
+    cid: data.cid, nameTH: data.nameTH, nameEN: data.nameEN,
+    dob: formatDate(data.dob), gender: data.gender === '1' ? 'Male' : 'Female',
+    issueDate: formatDate(data.issueDate), expireDate: formatDate(data.expireDate),
+    cardIssuer: data.cardIssuer, address: data.address,
+  };
+  for (const [key, val] of Object.entries(fields)) {
+    const el = document.getElementById('f-' + key);
+    if (el) {
+      el.textContent = val || '—';
+      el.classList.toggle('empty', !val);
+    }
+  }
+  document.getElementById('removedBanner').style.display = 'none';
+  document.getElementById('btnPhoto').style.display = 'inline-block';
+}
+
+function clearCard() {
+  document.querySelectorAll('[id^="f-"]').forEach(el => {
+    el.textContent = '—';
+    el.classList.add('empty');
+  });
+  const img = document.getElementById('photoImg');
+  img.style.display = 'none';
+  img.src = '';
+  document.getElementById('btnPhoto').style.display = 'none';
+  document.getElementById('removedBanner').style.display = 'block';
+}
+
+function formatDate(d) {
+  if (!d || d.length !== 8) return d;
+  return `${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}`;
+}
+
+// ─── Signaling ────────────────────────────────────────────────────────────────
+function connect() {
+  const url    = document.getElementById('signalURL').value.trim();
+  const roomID = document.getElementById('roomID').value.trim();
+  const wsURL  = `${url}?room=${encodeURIComponent(roomID)}&role=browser`;
+
+  setStatus('connecting', 'Connecting to signaling…');
+  log(`Connecting to ${wsURL}`);
+
+  ws = new WebSocket(wsURL);
+
+  ws.onopen = () => {
+    log('Signaling WS open');
+    document.getElementById('btnConnect').disabled = true;
+    document.getElementById('btnDisconnect').disabled = false;
+  };
+
+  ws.onmessage = async (e) => {
+    const msg = JSON.parse(e.data);
+    log('← ' + JSON.stringify(msg).slice(0, 120), 'log-rx');
+
+    switch (msg.type) {
+      case 'room_info':
+        myPeerID    = msg.yourPeerId;
+        agentPeerID = msg.agentPeerId;
+        if (agentPeerID) {
+          setStatus('connecting', `Waiting for agent offer…`);
+        } else {
+          setStatus('connecting', 'Waiting for agent to join…');
+        }
+        break;
+
+      case 'peer_joined':
+        // Agent notified us — nothing to do on browser side
+        break;
+
+      case 'offer':
+        await handleOffer(msg.from, msg.payload.sdp);
+        break;
+
+      case 'candidate':
+        await handleRemoteCandidate(msg.from, msg.payload);
+        break;
+    }
+  };
+
+  ws.onerror = () => {
+    log('WebSocket error', 'log-err');
+    setStatus('error', 'Connection error');
+  };
+
+  ws.onclose = (e) => {
+    log(`WebSocket closed (code=${e.code})`);
+    setStatus('', 'Disconnected');
+    document.getElementById('btnConnect').disabled = false;
+    document.getElementById('btnDisconnect').disabled = true;
+    ws = null;
+    cleanupPC();
+  };
+}
+
+function disconnect() {
+  ws && ws.close();
+  cleanupPC();
+}
+
+function sendSignaling(to, type, payload) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  const msg = { from: myPeerID, to, type, payload };
+  ws.send(JSON.stringify(msg));
+  log('→ ' + JSON.stringify(msg).slice(0, 120), 'log-tx');
+}
+
+// ─── WebRTC ───────────────────────────────────────────────────────────────────
+async function handleOffer(fromPeerID, sdp) {
+  log(`Received offer from agent=${fromPeerID}`);
+  agentPeerID = fromPeerID;
+
+  pc = new RTCPeerConnection({
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+  });
+
+  // DataChannel opened by agent — listen for it
+  pc.ondatachannel = (e) => {
+    dc = e.channel;
+    log(`DataChannel received: label="${dc.label}"`);
+
+    dc.onopen = () => {
+      log('DataChannel OPEN — ready to receive card data');
+      setStatus('ready', 'Connected — waiting for card…');
+    };
+
+    dc.onclose = () => {
+      log('DataChannel closed');
+      setStatus('', 'DataChannel closed');
+    };
+
+    dc.onmessage = (evt) => {
+      handleCardEvent(JSON.parse(evt.data));
+    };
+  };
+
+  // Send ICE candidates to agent (full object — sdpMid + sdpMLineIndex required by pion)
+  pc.onicecandidate = (e) => {
+    if (e.candidate) {
+      sendSignaling(agentPeerID, 'candidate', {
+        candidate:     e.candidate.candidate,
+        sdpMid:        e.candidate.sdpMid,
+        sdpMLineIndex: e.candidate.sdpMLineIndex,
+      });
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    log(`PC state: ${pc.connectionState}`);
+    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+      setStatus('error', 'WebRTC disconnected');
+    }
+  };
+
+  await pc.setRemoteDescription({ type: 'offer', sdp });
+
+  // Flush any candidates that arrived before remote desc was set
+  for (const c of pendingCandidates) {
+    await pc.addIceCandidate(c);
+  }
+  pendingCandidates.length = 0;
+
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+
+  sendSignaling(agentPeerID, 'answer', { sdp: answer.sdp });
+  log('Answer sent');
+  setStatus('connecting', 'ICE negotiating…');
+}
+
+async function handleRemoteCandidate(fromPeerID, candidateInit) {
+  // candidateInit is full object: { candidate, sdpMid, sdpMLineIndex }
+  if (!pc || !pc.remoteDescription) {
+    pendingCandidates.push(candidateInit);
+    return;
+  }
+  try {
+    await pc.addIceCandidate(candidateInit);
+  } catch(e) {
+    log(`Add ICE candidate error: ${e.message}`, 'log-err');
+  }
+}
+
+function cleanupPC() {
+  dc && dc.close();
+  pc && pc.close();
+  dc = null; pc = null;
+  pendingCandidates.length = 0;
+}
+
+// ─── Card events ──────────────────────────────────────────────────────────────
+function handleCardEvent(msg) {
+  log(`Card event: ${msg.event}`);
+  if (msg.event === 'card_inserted') {
+    fillCard(msg.data);
+    setStatus('ready', 'Card inserted ✓');
+  } else if (msg.event === 'card_removed') {
+    clearCard();
+    setStatus('ready', 'Connected — waiting for card…');
+  } else if (msg.event === 'photo_response') {
+    const img = document.getElementById('photoImg');
+    img.src = 'data:image/jpeg;base64,' + msg.data.photoBase64;
+    img.style.display = 'block';
+  }
+}
+
+function requestPhoto() {
+  if (!dc || dc.readyState !== 'open') { log('DataChannel not open', 'log-err'); return; }
+  dc.send(JSON.stringify({ event: 'request_photo' }));
+  log('→ request_photo sent', 'log-tx');
+}
+</script>
+</body>
+</html>
